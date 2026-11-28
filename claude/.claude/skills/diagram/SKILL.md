@@ -1,6 +1,7 @@
 ---
 name: diagram
 description: Draw a diagram in the format that fits where it will be read. Hand-written SVG on a page for diagrams Jet reads; D2 for diagrams kept in a repo and for large or generated graphs. Covers designing, mapping existing code, explaining and reviewing, at system, frontend, backend or infra level. Use when Jet types /diagram or asks for a diagram, architecture picture, flow, sequence, ERD or map of a codebase or change.
+argument-hint: "[what to draw]"
 ---
 
 # /diagram
@@ -11,7 +12,7 @@ Hand-written SVG reads best but costs about 4× D2's tokens and needs a check
 against a render. D2 lays itself out and its source is short and diffable.
 Jet doesn't want Mermaid, even where another skill suggests it.
 
-Arguments: `` (what to draw, or nothing to ask)
+Arguments: `$ARGUMENTS` (what to draw, or nothing to ask)
 
 ## 1. Settle what it's for
 
