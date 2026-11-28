@@ -1,0 +1,313 @@
+<title>Canvas node prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: toolbar on top, canvas left with inspector right (stacked on phones), file view below, switcher pill fixed at the bottom. */
+:root{
+  --bg:#f3f5f7; --panel:#ffffff; --fg:#1b2430; --muted:#5d6a79; --line:#cfd6de; --grid:#e3e8ee;
+  --accent:#2f6f8f; --accent-soft:#dcebf2; --pin:#b4582b;
+  --k-component:#2f6f8f; --k-service:#6b5ca5; --k-store:#3d7d55; --k-actor:#8a6a2b; --k-question:#b4582b;
+  --s-proposed:#8a96a3; --s-agreed:#2f6f8f; --s-built:#3d7d55;
+  --bar-bg:#1b2430; --bar-fg:#f3f5f7;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12171d; --panel:#1a2129; --fg:#e4e9ee; --muted:#93a1b0; --line:#34404c; --grid:#1f2830;
+  --accent:#6fb3d2; --accent-soft:#1f3541; --pin:#e08a5c;
+  --k-component:#6fb3d2; --k-service:#a597dc; --k-store:#7cc195; --k-actor:#d2ad62; --k-question:#e08a5c;
+  --s-proposed:#7d8a97; --s-agreed:#6fb3d2; --s-built:#7cc195;
+  --bar-bg:#e4e9ee; --bar-fg:#12171d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12171d; --panel:#1a2129; --fg:#e4e9ee; --muted:#93a1b0; --line:#34404c; --grid:#1f2830;
+  --accent:#6fb3d2; --accent-soft:#1f3541; --pin:#e08a5c;
+  --k-component:#6fb3d2; --k-service:#a597dc; --k-store:#7cc195; --k-actor:#d2ad62; --k-question:#e08a5c;
+  --s-proposed:#7d8a97; --s-agreed:#6fb3d2; --s-built:#7cc195;
+  --bar-bg:#e4e9ee; --bar-fg:#12171d; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 110px}
+h1{font-size:1.15rem;font-weight:600;margin:0;text-wrap:balance}
+.lede{color:var(--muted);margin:.3rem 0 0;max-width:70ch;line-height:1.45}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.tag{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--pin)}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
+@media (max-width:820px){.work{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:auto;position:relative;height:560px;
+  background-image:radial-gradient(var(--grid) 1px,transparent 1px);background-size:18px 18px}
+.plane{position:relative}
+svg.edges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+svg.edges path{fill:none;stroke:var(--muted);stroke-width:1.3}
+svg.edges text{fill:var(--muted);font:11px var(--mono)}
+.node{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:5px;cursor:grab;user-select:none;
+  transition:left .35s ease,top .35s ease,box-shadow .15s;touch-action:none}
+.node.dragging{transition:none;cursor:grabbing;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.node.locked{cursor:pointer}
+.node.sel{outline:2px solid var(--accent);outline-offset:1px}
+.node.fresh{box-shadow:0 0 0 4px var(--accent-soft)}
+.node:focus-visible{outline:2px solid var(--accent)}
+@media (prefers-reduced-motion:reduce){.node{transition:none}}
+.pinbtn{position:absolute;top:-9px;right:-9px;width:20px;height:20px;border-radius:50%;border:1px solid var(--pin);background:var(--panel);
+  color:var(--pin);font-size:11px;line-height:18px;text-align:center;cursor:pointer;padding:0}
+/* A: plain text */
+.va{display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 10px;font-size:13px;line-height:1.25}
+/* B: typed record */
+.vb{padding:8px 10px;display:flex;flex-direction:column;gap:4px;border-left-width:4px}
+.vb .row{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.kind{font:500 10px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.status{font:500 10px var(--mono);padding:1px 6px;border-radius:9px;border:1px solid currentColor}
+.vb .t{font-weight:600;font-size:13px;line-height:1.2}
+.vb .d{color:var(--muted);font-size:11.5px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{font:10.5px var(--mono);background:var(--accent-soft);color:var(--fg);padding:1px 5px;border-radius:3px;white-space:nowrap}
+.cbadge{font:10.5px var(--mono);color:var(--accent)}
+/* C: task node */
+.vc{padding:8px 10px;display:flex;flex-direction:column;gap:5px;border-radius:14px}
+.vc .slug{font:500 12px var(--mono)}
+.vc .row{display:flex;gap:6px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%}
+.vc .st{font-size:11.5px;color:var(--muted)}
+.tray{position:absolute;right:10px;bottom:10px;background:var(--panel);border:1px dashed var(--pin);border-radius:5px;padding:8px 10px;max-width:250px;font-size:12px}
+.tray b{color:var(--pin);font-weight:600}
+.tray ul{margin:4px 0 0;padding-left:16px;color:var(--muted)}
+/* inspector */
+.insp{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0;max-height:560px;overflow:auto}
+.insp h2{font-size:.95rem;margin:0}
+.insp .empty{color:var(--muted);line-height:1.45}
+.insp label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em}
+.insp input,.insp select,.insp textarea{font:13px var(--sans);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:5px 7px;text-transform:none;letter-spacing:0}
+.insp textarea{resize:vertical;min-height:54px}
+.insp .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.thread{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.cm{font-size:12.5px;line-height:1.4;background:var(--bg);border-radius:4px;padding:6px 8px}
+.cm .q{display:block;font:11px var(--mono);color:var(--accent);margin-top:3px}
+button.ghost{font:13px var(--sans);background:transparent;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details.file{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+details.file summary{cursor:pointer;font:500 12px var(--mono)}
+details.file pre{font:11.5px/1.45 var(--mono);overflow:auto;max-height:280px;margin:8px 0 0}
+.note{font-size:12.5px;color:var(--muted);margin:8px 0 0;min-height:1.2em}
+/* switcher */
+.bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:20;
+  background:var(--bar-bg);color:var(--bar-fg);border-radius:22px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center;
+  box-shadow:0 6px 22px rgba(0,0,0,.28);font-size:12.5px;max-width:calc(100% - 24px)}
+.bar button{background:transparent;color:inherit;border:1px solid transparent;border-radius:14px;padding:4px 9px;font:inherit;cursor:pointer}
+.bar button:hover{border-color:currentColor}
+.bar .lbl{font-weight:600;min-width:12ch;text-align:center}
+.bar .seg{display:flex;border:1px solid currentColor;border-radius:14px;overflow:hidden;opacity:.95}
+.bar .seg button{border-radius:0;border:0}
+.bar .seg button[aria-pressed="true"]{background:var(--bar-fg);color:var(--bar-bg)}
+.bar .sep{width:1px;height:18px;background:currentColor;opacity:.3}
+</style>
+
+<div class="top">
+  <div>
+    <div class="tag">Prototype, throwaway · answers Q3 and Q6</div>
+    <h1>Planning canvas: what a node is, and who places it</h1>
+    <p class="lede">The sample diagram is this task's own design. Use the arrows (or ← →) to switch node shapes. Use the layout switch, then press <b>Claude adds a node</b> a few times to see what happens to your layout when Claude edits. Click a node to edit it or comment. Comments are only queued here; nothing is sent.</p>
+  </div>
+</div>
+
+<div class="work">
+  <div class="stage" id="stage"><div class="plane" id="plane"><svg class="edges" id="edges"></svg></div></div>
+  <aside class="insp" id="insp"></aside>
+</div>
+<p class="note" id="note"></p>
+<details class="file" id="filebox"><summary>The diagram file this would save (planning-canvas.diagram.json)</summary><pre id="file"></pre></details>
+
+<div class="bar" role="toolbar" aria-label="Prototype controls">
+  <button id="prev" aria-label="Previous node shape">←</button>
+  <span class="lbl" id="vlabel"></span>
+  <button id="next" aria-label="Next node shape">→</button>
+  <span class="sep"></span>
+  <div class="seg" role="group" aria-label="Layout">
+    <button data-mode="pin">Auto + pin</button><button data-mode="hand">Hand</button><button data-mode="auto">Auto only</button>
+  </div>
+  <span class="sep"></span>
+  <button id="add">Claude adds a node</button>
+  <button id="reset">Reset</button>
+</div>
+
+<script>
+const VARIANTS=[{k:'plain',name:'A · Plain text'},{k:'typed',name:'B · Typed record'},{k:'task',name:'C · Node is a task'}];
+const SIZE={plain:{w:150,h:46},typed:{w:210,h:96},task:{w:200,h:62}};
+const KINDS=['component','service','store','actor','question'], STATUSES=['proposed','agreed','built'];
+
+function seedArch(){return{
+ nodes:[
+  {id:'jet',title:'Jet',kind:'actor',status:'agreed',desc:'Draws, edits and comments on the diagram.',task:'',files:[]},
+  {id:'host',title:'Host page (family, review, plan)',kind:'component',status:'built',desc:'Any wb page that mounts the canvas.',task:'',files:['wb-store/web/family.html']},
+  {id:'canvas',title:'Canvas component',kind:'component',status:'proposed',desc:'Mountable diagram editor: select, edit fields, comment.',task:'dotfiles--planning-canvas',files:[]},
+  {id:'store',title:'wb-store',kind:'service',status:'built',desc:'Serves pages, reads and writes the diagram file.',task:'',files:['wb-store/cmd/wb-store']},
+  {id:'file',title:'Diagram file',kind:'store',status:'agreed',desc:'Text file beside the task file. Claude edits it with normal tools.',task:'',files:['~/tasks/<slug>.diagram.json']},
+  {id:'delivery',title:'Comment delivery',kind:'service',status:'built',desc:'Review-page mechanism: turn end, session start, idle prompt.',task:'',files:[]},
+  {id:'session',title:"Task's Claude session",kind:'actor',status:'agreed',desc:'Answers comments with repo context and edits the diagram.',task:'dotfiles--planning-canvas',files:[]},
+  {id:'subagents',title:'Sub-agents',kind:'actor',status:'agreed',desc:'Research to inform an answer, when the session wants it.',task:'',files:[]},
+  {id:'q-engine',title:'tldraw or Excalidraw?',kind:'question',status:'proposed',desc:'tldraw is free on localhost; Excalidraw is MIT.',task:'',files:[]},
+  {id:'q-sync',title:'Page and Claude edit at once?',kind:'question',status:'proposed',desc:'Conflict handling when both write the file.',task:'',files:[]}],
+ edges:[['jet','host','uses'],['host','canvas','mounts'],['canvas','store','reads/writes'],['store','file',''],['canvas','delivery','comments'],
+  ['delivery','session',''],['session','file','edits'],['session','subagents','asks'],['q-engine','canvas',''],['q-sync','store','']]}}
+const ARCH_ADDS=[
+ {n:{id:'conflict',title:'Edit conflict check',kind:'component',status:'proposed',desc:'Refuses a page save if the file changed since it was read.',task:'',files:[]},e:[['store','conflict',''],['conflict','file','']]},
+ {n:{id:'watcher',title:'File watcher',kind:'service',status:'proposed',desc:'Pushes file changes to open pages.',task:'',files:[]},e:[['file','watcher',''],['watcher','canvas','live update']]},
+ {n:{id:'q-kinds',title:'Which node kinds?',kind:'question',status:'proposed',desc:'Fixed list, or free-form per diagram.',task:'',files:[]},e:[['q-kinds','canvas','']]}];
+
+function seedTasks(){return{
+ nodes:[
+  {id:'dotfiles--planning-canvas',title:'Planning canvas',status:'working',desc:'Parent: grilling the requirements.'},
+  {id:'canvas--component',title:'Canvas component',status:'not started',desc:'Example child task.'},
+  {id:'canvas--store-api',title:'wb-store diagram API',status:'not started',desc:'Example child task.'},
+  {id:'canvas--comments',title:'Node comments to session',status:'needs you',desc:'Example child task.'}],
+ edges:[['dotfiles--planning-canvas','canvas--component','parent'],['dotfiles--planning-canvas','canvas--store-api','parent'],['dotfiles--planning-canvas','canvas--comments','parent'],['canvas--store-api','canvas--component','blocks'],['canvas--comments','canvas--component','blocks']]}}
+const TASK_ADDS=[
+ {n:{id:'canvas--conflicts',title:'Edit conflicts',status:'not started',desc:'Claude split this out.'},e:[['dotfiles--planning-canvas','canvas--conflicts','parent'],['canvas--conflicts','canvas--store-api','blocks']]},
+ {n:{id:'canvas--watcher',title:'Live file updates',status:'not started',desc:'Claude split this out.'},e:[['dotfiles--planning-canvas','canvas--watcher','parent']]}];
+const TASK_COLOR={'working':'var(--s-agreed)','needs you':'var(--pin)','not started':'var(--s-proposed)','done':'var(--s-built)'};
+
+let S;
+function fresh(){
+  S={variant:VARIANTS.findIndex(v=>v.k===location.hash.slice(1)),mode:'pin',sel:null,
+     data:{plain:seedArch(),typed:null,task:seedTasks()},addIdx:{arch:0,task:0},pos:{},comments:{},queue:[],note:''};
+  S.data.typed=S.data.plain; // A and B share the same diagram; only the shape differs
+  if(S.variant<0)S.variant=1;
+}
+fresh();
+const V=()=>VARIANTS[S.variant].k;
+const D=()=>S.data[V()];
+const posKey=()=>V()==='task'?'task':'arch';
+function P(){return S.pos[posKey()+':'+V()]??(S.pos[posKey()+':'+V()]={})}
+
+// Layered layout: break cycles, longest-path layers, two barycenter sweeps, pinned nodes keep their spot.
+function layout(force){
+  const {nodes,edges}=D(),sz=SIZE[V()],pos=P(),ids=nodes.map(n=>n.id);
+  const out={},seen={},stack={},back=new Set();ids.forEach(i=>out[i]=[]);
+  edges.forEach(([a,b],i)=>out[a]&&out[a].push([b,i]));
+  const dfs=u=>{seen[u]=stack[u]=1;for(const[v,i]of out[u]){if(stack[v])back.add(i);else if(!seen[v])dfs(v)}stack[u]=0};
+  ids.forEach(i=>{if(!seen[i])dfs(i)});
+  const E=edges.filter((e,i)=>!back.has(i)&&out[e[0]]&&out[e[1]]);
+  const layer={};ids.forEach(i=>layer[i]=0);
+  for(let k=0;k<ids.length;k++)E.forEach(([a,b])=>{if(layer[b]<layer[a]+1)layer[b]=layer[a]+1});
+  const L=[];ids.forEach(i=>(L[layer[i]]??=[]).push(i));
+  for(let s=0;s<2;s++)L.forEach((g,li)=>{if(!li)return;const idx={};L[li-1].forEach((x,j)=>idx[x]=j);
+    const bc=id=>{const p=E.filter(e=>e[1]===id&&idx[e[0]]!=null).map(e=>idx[e[0]]);return p.length?p.reduce((a,b)=>a+b)/p.length:999};
+    g.sort((a,b)=>bc(a)-bc(b))});
+  const gx=70,gy=34,pad=30,tall=Math.max(...L.map(g=>g.length));
+  L.forEach((g,li)=>{const off=(tall-g.length)*(sz.h+gy)/2;g.forEach((id,j)=>{
+    const p=pos[id]; if(p&&p.pinned&&!force)return;
+    pos[id]={x:pad+li*(sz.w+gx),y:pad+off+j*(sz.h+gy),pinned:false}})});
+}
+function ensurePositions(){const pos=P(),missing=D().nodes.some(n=>!pos[n.id]);if(missing&&!Object.keys(pos).length)layout(true)}
+
+function render(){
+  ensurePositions();
+  const v=V(),{nodes,edges}=D(),sz=SIZE[v],pos=P(),plane=document.getElementById('plane');
+  document.getElementById('vlabel').textContent=VARIANTS[S.variant].name;
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===S.mode));
+  plane.querySelectorAll('.node,.tray').forEach(n=>n.remove());
+  let W=0,H=0;
+  nodes.forEach(n=>{const p=pos[n.id];W=Math.max(W,p.x+sz.w);H=Math.max(H,p.y+sz.h)});
+  plane.style.width=(W+60)+'px';plane.style.height=(H+60)+'px';
+  const svg=document.getElementById('edges');svg.setAttribute('width',W+60);svg.setAttribute('height',H+60);
+  svg.innerHTML='<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="fill:var(--muted)"/></marker></defs>'+
+   edges.map(([a,b,l])=>{const A=pos[a],B=pos[b];if(!A||!B)return'';
+    const x1=A.x+sz.w,y1=A.y+sz.h/2,x2=B.x,y2=B.y+sz.h/2,back=x2<x1;
+    const c=back?Math.max(60,(x1-x2)/2):Math.max(30,(x2-x1)/2);
+    const d=back?`M${x1} ${y1}C${x1+c} ${y1-80},${x2-c} ${y2-80},${x2} ${y2}`:`M${x1} ${y1}C${x1+c} ${y1},${x2-c} ${y2},${x2} ${y2}`;
+    const t=l?`<text x="${(x1+x2)/2}" y="${(y1+y2)/2-5}" text-anchor="middle">${esc(l)}</text>`:'';
+    return`<path d="${d}" marker-end="url(#ar)"/>${t}`}).join('');
+  nodes.forEach(n=>{
+    const p=pos[n.id],el=document.createElement('div');
+    el.className='node '+(v==='plain'?'va':v==='typed'?'vb':'vc')+(S.sel===n.id?' sel':'')+(S.mode==='auto'?' locked':'')+(n.fresh?' fresh':'');
+    el.style.cssText=`left:${p.x}px;top:${p.y}px;width:${sz.w}px;height:${sz.h}px`;el.tabIndex=0;el.dataset.id=n.id;
+    const nc=(S.comments[n.id]||[]).length;
+    if(v==='plain')el.textContent=n.title;
+    else if(v==='typed'){el.style.borderLeftColor=`var(--k-${n.kind})`;
+      el.innerHTML=`<div class="row"><span class="kind" style="color:var(--k-${n.kind})">${n.kind}</span><span class="status" style="color:var(--s-${n.status})">${n.status}</span></div>
+      <div class="t">${esc(n.title)}</div><div class="d">${esc(n.desc)}</div>
+      <div class="chips">${n.task?`<span class="chip">task: ${esc(n.task)}</span>`:''}${n.files.length?`<span class="chip">${n.files.length} file${n.files.length>1?'s':''}</span>`:''}${nc?`<span class="cbadge">${nc} comment${nc>1?'s':''}</span>`:''}</div>`}
+    else el.innerHTML=`<div class="slug">${esc(n.id)}</div><div class="row"><span class="dot" style="background:${TASK_COLOR[n.status]}"></span><span class="st">${n.status} · ${esc(n.title)}</span></div>${nc?`<span class="cbadge">${nc} comment${nc>1?'s':''}</span>`:''}`;
+    if(p.pinned&&S.mode==='pin'){const b=document.createElement('button');b.className='pinbtn';b.textContent='📌';b.title='Pinned. Click to unpin';b.setAttribute('aria-label','Unpin '+n.title);
+      b.onpointerdown=e=>e.stopPropagation();b.onclick=e=>{e.stopPropagation();p.pinned=false;say(`Unpinned "${n.title}". The next layout pass may move it.`);layout();render()};el.appendChild(b)}
+    bindDrag(el,n);plane.appendChild(el)});
+  if(v==='task'){const t=document.createElement('div');t.className='tray';
+    t.innerHTML=`<b>Can't be drawn as tasks</b><ul><li>Jet, the task session, sub-agents (actors)</li><li>wb-store, the diagram file (existing systems)</li><li>2 open questions: engine, edit conflicts</li></ul>`;plane.appendChild(t)}
+  renderInsp();renderFile();
+  document.getElementById('note').textContent=S.note;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function say(t){S.note=t}
+
+function bindDrag(el,n){
+  el.onclick=()=>{if(el._moved)return;S.sel=n.id;render()};
+  el.onkeydown=e=>{if(e.key==='Enter'){S.sel=n.id;render()}};
+  el.onpointerdown=e=>{
+    if(S.mode==='auto'){return}
+    const p=P()[n.id],sx=e.clientX,sy=e.clientY,ox=p.x,oy=p.y;el._moved=false;el.setPointerCapture(e.pointerId);
+    el.onpointermove=m=>{const dx=m.clientX-sx,dy=m.clientY-sy;if(Math.abs(dx)+Math.abs(dy)>4){el._moved=true;el.classList.add('dragging')}
+      if(el._moved){p.x=Math.max(0,ox+dx);p.y=Math.max(0,oy+dy);el.style.left=p.x+'px';el.style.top=p.y+'px'}};
+    el.onpointerup=()=>{el.onpointermove=null;el.classList.remove('dragging');
+      if(el._moved){if(S.mode==='pin'){p.pinned=true;say(`Pinned "${n.title}". Layout passes will leave it where you put it.`)}else say(`Moved "${n.title}".`);render()}
+      setTimeout(()=>el._moved=false,0)}};
+}
+
+function renderInsp(){
+  const box=document.getElementById('insp'),v=V(),n=D().nodes.find(x=>x.id===S.sel);
+  if(!n){box.innerHTML=`<h2>Inspector</h2><p class="empty">Click a node to see what you can edit on it and to leave a comment.${S.mode==='auto'?' Dragging is off in Auto only.':''}</p>`;return}
+  let f='';
+  if(v==='plain')f=`<label>Text<textarea id="f-title">${esc(n.title)}</textarea></label><p class="empty">That's all a plain node holds. No status, no links.</p>`;
+  else if(v==='typed')f=`<label>Title<input id="f-title" value="${esc(n.title)}"></label>
+    <div class="two"><label>Kind<select id="f-kind">${KINDS.map(k=>`<option${k===n.kind?' selected':''}>${k}</option>`).join('')}</select></label>
+    <label>Status<select id="f-status">${STATUSES.map(k=>`<option${k===n.status?' selected':''}>${k}</option>`).join('')}</select></label></div>
+    <label>Description<textarea id="f-desc">${esc(n.desc)}</textarea></label>
+    <label>Task<input id="f-task" value="${esc(n.task)}" placeholder="task slug"></label>
+    <label>Files (one per line)<textarea id="f-files">${esc(n.files.join('\n'))}</textarea></label>`;
+  else f=`<h2>${esc(n.id)}</h2><p class="empty">${esc(n.title)}. Status <b>${n.status}</b>, read from wb-store, so you can't edit it here. Open the task page to change it.</p><p class="empty">${esc(n.desc)}</p>`;
+  const cs=(S.comments[n.id]||[]).map(c=>`<div class="cm">${esc(c)}<span class="q">queued for dotfiles--planning-canvas · delivered at turn end or idle prompt</span></div>`).join('');
+  box.innerHTML=`${v!=='task'?'<h2>Node</h2>':''}${f}<div class="thread"><h2>Comments</h2>${cs||'<p class="empty">No comments yet. Ask a question or ask for a change.</p>'}
+    <textarea id="f-cm" aria-label="New comment" placeholder="e.g. Should this be two services?"></textarea><button class="ghost" id="f-send">Comment</button></div>`;
+  const bind=(id,fn)=>{const e=document.getElementById(id);if(e)e.oninput=()=>{fn(e.value);renderNodesOnly()}};
+  bind('f-title',x=>n.title=x);bind('f-desc',x=>n.desc=x);bind('f-task',x=>n.task=x);bind('f-files',x=>n.files=x.split('\n').filter(Boolean));
+  ['f-kind','f-status'].forEach(id=>{const e=document.getElementById(id);if(e)e.onchange=()=>{n[id==='f-kind'?'kind':'status']=e.value;render()}});
+  document.getElementById('f-send').onclick=()=>{const t=document.getElementById('f-cm').value.trim();if(!t)return;(S.comments[n.id]??=[]).push(t);S.queue.push({node:n.id,text:t});say('Comment queued for the task session (stub; nothing is sent).');render()};
+}
+let rt;function renderNodesOnly(){clearTimeout(rt);rt=setTimeout(()=>{const a=document.activeElement?.id,s=document.activeElement?.selectionStart;render();const e=a&&document.getElementById(a);if(e){e.focus();try{e.setSelectionRange(s,s)}catch(_){}}},250)}
+
+function renderFile(){
+  const v=V(),{nodes,edges}=D(),pos=P();
+  const shape=v==='plain'?n=>({id:n.id,text:n.title}):v==='typed'?n=>({id:n.id,kind:n.kind,title:n.title,status:n.status,desc:n.desc,task:n.task||undefined,files:n.files.length?n.files:undefined}):n=>({task:n.id});
+  const withPin=n=>{const o=shape(n),p=pos[n.id];if(S.mode==='hand')o.at=[Math.round(p.x),Math.round(p.y)];else if(S.mode==='pin'&&p.pinned)o.pin=[Math.round(p.x),Math.round(p.y)];return o};
+  const doc={version:1,layout:S.mode==='hand'?'manual':S.mode==='pin'?'auto, pins kept':'auto',nodes:nodes.map(withPin),edges:edges.map(([a,b,l])=>l?{from:a,to:b,label:l}:{from:a,to:b})};
+  if(v==='task')doc.note='node list comes from the wb family; the file holds only extra edges and pins';
+  document.getElementById('file').textContent=JSON.stringify(doc,null,1).replace(/\n\s+(?=[^\s"{\[])/g,' ')+(S.queue.length?`\n\n// delivery queue (not in the file)\n${S.queue.map(q=>`${q.node}: ${q.text}`).join('\n')}`:'');
+}
+
+function claudeAdds(){
+  const v=V(),list=v==='task'?TASK_ADDS:ARCH_ADDS,key=v==='task'?'task':'arch',item=list[S.addIdx[key]];
+  if(!item){say('Claude has no more sample nodes to add. Press Reset to start over.');render();return}
+  S.addIdx[key]++;const d=D();d.nodes.forEach(n=>delete n.fresh);d.nodes.push({...item.n,fresh:true});d.edges.push(...item.e);
+  const pos=P(),sz=SIZE[v];
+  if(S.mode==='hand'){ // Claude has to guess coordinates
+    const xs=Object.values(pos);const mx=Math.max(...xs.map(p=>p.x));
+    pos[item.n.id]={x:mx+sz.w+70,y:30+(S.addIdx[key]-1)*(sz.h+20),pinned:false};
+    say(`Claude added "${item.n.title}" and had to guess where it goes: off to the right. You tidy it.`)}
+  else{layout();say(S.mode==='pin'?`Claude added "${item.n.title}". Everything moved except the nodes you pinned.`:`Claude added "${item.n.title}". The whole diagram was laid out again.`)}
+  // the other A/B shape shares this diagram: reflow it next time it's shown
+  if(v!=='task'){const other=v==='plain'?'typed':'plain';delete S.pos['arch:'+other]}
+  render();
+  const el=document.querySelector(`.node[data-id="${item.n.id}"]`);el&&el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
+}
+
+function go(d){S.variant=(S.variant+d+VARIANTS.length)%VARIANTS.length;S.sel=null;S.note='';
+  try{history.replaceState(null,'','#'+V())}catch(_){location.hash=V()}render()}
+document.getElementById('prev').onclick=()=>go(-1);document.getElementById('next').onclick=()=>go(1);
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;
+  if(S.mode==='auto'){layout(true);say('Auto only: positions come from the layout every time, and dragging is off.')}
+  else if(S.mode==='pin'){layout();say('Auto + pin: drag a node to pin it there. Layout passes move everything else.')}
+  else say('Hand: you place every node. Positions are saved in the file.');render()});
+document.getElementById('add').onclick=claudeAdds;
+document.getElementById('reset').onclick=()=>{const m=S.mode,v=S.variant;fresh();S.mode=m;S.variant=v;render()};
+addEventListener('keydown',e=>{const t=e.target;if(t.matches&&t.matches('input,textarea,select,[contenteditable]'))return;
+  if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
+addEventListener('hashchange',()=>{const i=VARIANTS.findIndex(v=>v.k===location.hash.slice(1));if(i>=0&&i!==S.variant){S.variant=i;render()}});
+render();
+</script>
