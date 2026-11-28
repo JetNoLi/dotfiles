@@ -1,6 +1,7 @@
 ---
 name: research
 description: Pick the right approach for a research question and run it. Routes exploring, comparing options, checking a direction, a best-practices pass, and evaluating a tool, repo or skill to the skill that fits, and runs the last two itself when no installed skill does. Use when Jet types /research, or asks which skill to use for some research.
+argument-hint: "[question]"
 ---
 
 # /research
@@ -9,7 +10,7 @@ Jet's research questions come in five types, and a different skill suits
 each. This skill names the type, says which route it is taking, and then
 takes it.
 
-Arguments: `` (the question, or nothing to ask for one)
+Arguments: `$ARGUMENTS` (the question, or nothing to ask for one)
 
 ## 1. Name the type
 
