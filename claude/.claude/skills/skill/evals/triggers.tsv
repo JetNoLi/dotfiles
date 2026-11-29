@@ -1,0 +1,12 @@
+# Check 4: trigger set for /skill. fire = /skill should run; skip = near miss.
+# Run: scripts/trigger-test.sh -d <repo>/claude skill evals/triggers.tsv
+fire	help me plan a skill for turning my meeting notes into tasks
+fire	review my skill at claude/.claude/skills/decide and tell me what to fix
+fire	I want to write a new skill that reminds me to update the backlog, where do I start?
+fire	is this worth making into a skill or should it just be a CLAUDE.md line: always run shellcheck on scripts
+fire	check the description and triggers of my handoff skill, it keeps clashing with ce-handoff
+skip	add a CLAUDE.md rule that tests must run before every commit
+skip	make a prototype of a kanban board UI so I can see how it feels
+skip	vet this plugin before I install it: github.com/example/claude-plugin
+skip	write a bash script that backs up my notes folder every night
+skip	explain how the decide skill picks between a buffer and a page

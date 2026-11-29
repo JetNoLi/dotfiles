@@ -33,6 +33,9 @@ stow -t "$HOME" zsh tmux ohmyposh scripts aerospace ghostty git claude nvim
 # wb's Claude Code hooks (agent status, pick-up), merged into its settings (not stowed).
 scripts/.config/scripts/tmux/claude-hooks-merge.sh
 
+# This repo's git hooks (.githooks/pre-commit lints staged skills).
+git config core.hooksPath .githooks
+
 echo "Done. Still needed by hand:"
 command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || echo "  - gh auth login"
 [ -f ~/.gitconfig.local ] || echo "  - create ~/.gitconfig.local with your [user] name/email"
