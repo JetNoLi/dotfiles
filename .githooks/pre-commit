@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Lint every skill that has a staged file, with /skill's lint.sh. Errors
+# block the commit; warnings are printed for a person to judge. Turned on by
+# install.sh (git config core.hooksPath .githooks). Skip once with
+# `git commit --no-verify`.
+#
+# It lints the working-tree copy of each skill, so stage the whole skill
+# before committing.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+lint="$root/claude/.claude/skills/skill/scripts/lint.sh"
+[ -x "$lint" ] || exit 0
+
+mapfile -t dirs < <(git diff --cached --name-only --diff-filter=ACMR \
+  | sed -n 's|^\(claude/\.claude/skills/[^/]*\)/.*|\1|p' | sort -u)
+skills=()
+for d in "${dirs[@]}"; do [ -f "$root/$d/SKILL.md" ] && skills+=("$root/$d"); done
+[ ${#skills[@]} -gt 0 ] || exit 0
+
+if ! "$lint" "${skills[@]}"; then
+  echo "pre-commit: fix the skill lint errors above, or commit with --no-verify to skip." >&2
+  exit 1
+fi

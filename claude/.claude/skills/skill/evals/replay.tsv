@@ -1,0 +1,7 @@
+# Check 3: past skills described as they were before they were built.
+# name<TAB>what Jet actually chose (graded by hand)<TAB>the idea, as Jet would have put it
+family	needs a hook (the family SessionStart/UserPromptSubmit hook keeps the family view in context)	I run several wb task sessions as a family with a coordinator. I want every session in a family to follow the same rules about decisions and status, and to always see the family view.
+grill-me	adopt: vendor Matt Pocock's grill-me unchanged	I want Claude to interview me relentlessly about a plan until we share an understanding, one question at a time.
+prototype	flag the clash with compound-engineering:ce-prototype	I want a skill that builds a quick throwaway prototype to check whether a state model or a UI idea feels right.
+diagram	start with a trial of formats before settling the skill	I want a skill that draws diagrams of systems and code in whatever format fits, for me to read or to keep in a repo.
+decide	a validator script before publishing the page	I want a skill that puts a batch of decisions to me on a page or in a buffer, then records my answers in the task file.
